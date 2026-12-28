@@ -34,3 +34,7 @@ updates:
       # それ以外の小さな更新（minor・patch）は、1つの PR にまとめる
       minor-and-patch:
         update-types: ['minor', 'patch']
+      # 脆弱性の直し（security updates）は、1つの PR にまとめる（上の2つは週1回の更新だけに効く）
+      security:
+        applies-to: security-updates
+        patterns: ['*']
