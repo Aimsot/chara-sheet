@@ -8,8 +8,8 @@ import {
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 
-import { STYLE_DATA, StyleKey } from '@/constants/preciousdays';
 import { Character, CharacterSummary } from '@/types/preciousdays/character';
+import { calcHpMpBase, calcWpBase } from '@/utils/preciousdays/calcStats';
 
 // --- 1. R2 クライアントの初期化 ---
 const R2 = new S3Client({
@@ -105,7 +105,8 @@ async function getCharacterByRawKey(key: string): Promise<any | null> {
 // --- 4. ロジック集約 ---
 
 function createCharacterSummary(char: any): CharacterSummary {
-  const styleInfo = STYLE_DATA[char.style as StyleKey];
+  // シート画面と同じ計算（GL・マイルストーンの成長分を含む）
+  const { hpBase, mpBase } = calcHpMpBase(char.style, char.gl || 0, char.experience || 0);
   return {
     id: char.id,
     characterName: char.characterName || '未設定',
@@ -114,12 +115,9 @@ function createCharacterSummary(char: any): CharacterSummary {
     style: char.style || 'enchanter',
     element: char.element,
     updatedAt: char.updatedAt || new Date().toISOString(),
-    hp: (styleInfo?.hp.base || 0) + (char.hp?.modifier || 0),
-    mp: (styleInfo?.mp.base || 0) + (char.mp?.modifier || 0),
-    wp:
-      (char.abilities?.passion?.total || 0) +
-      (char.abilities?.affection?.total || 0) +
-      (char.wp?.modifier || 0),
+    hp: hpBase + (char.hp?.modifier || 0),
+    mp: mpBase + (char.mp?.modifier || 0),
+    wp: calcWpBase(char.abilities) + (char.wp?.modifier || 0),
     gl: char.gl,
     characterType: char.characterType,
     profileSpoilers: char.profileSpoilers,
