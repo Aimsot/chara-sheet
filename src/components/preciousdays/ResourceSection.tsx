@@ -1,12 +1,12 @@
 'use client';
 
-import React, { memo, useCallback, useState } from 'react';
+import { memo, useCallback, useState } from 'react';
 import { Tooltip } from 'react-tooltip';
 
-import { STYLE_DATA, StyleKey } from '@/constants/preciousdays';
 import statusStyles from '@/styles/components/charaSheet/status.module.scss';
 import formStyles from '@/styles/components/forms.module.scss';
 import { Character } from '@/types/preciousdays/character';
+import { calcHpMpBase, calcWpBase } from '@/utils/preciousdays/calcStats';
 import { getGLCardStyle, getGLColor } from '@/utils/preciousdays/glColor';
 
 import { NumberInput } from '../ui/NumberInput';
@@ -153,7 +153,6 @@ const ResourceSection = ({
   handleResourceUpdate,
   handleGLUpdate,
 }: ResourceSectionProps) => {
-  const styleData = STYLE_DATA[style as StyleKey];
   const glLevel = gl || 0;
   const [expWarnOpen, setExpWarnOpen] = useState(false);
 
@@ -171,19 +170,9 @@ const ResourceSection = ({
     [glLevel, experience, handleGLUpdate]
   );
 
-  // マイルストーン HP/MP 成長回数（3000exp 到達ごとに +1）
-  const completedCycles = Math.max(0, glLevel - 1);
-  const currentCycleExp = Math.max(0, experience - completedCycles * 10000);
-  const hpMpMilestoneCount = completedCycles + (currentCycleExp >= 3000 ? 1 : 0);
-
-  // HP/MP 基本値（スタイル基本値 + 成長率 × (GL + マイルストーン回数)）
-  const hpBase =
-    (styleData?.hp.base || 0) + (styleData?.hp.growth || 0) * (glLevel + hpMpMilestoneCount);
-  const mpBase =
-    (styleData?.mp.base || 0) + (styleData?.mp.growth || 0) * (glLevel + hpMpMilestoneCount);
-
-  // WPの基本値計算
-  const wpBase = (abilities.passion?.total || 0) + (abilities.affection?.total || 0);
+  // HP/MP/WP 基本値（ココフォリア出力・一覧と共通の計算）
+  const { hpBase, mpBase } = calcHpMpBase(style, glLevel, experience);
+  const wpBase = calcWpBase(abilities);
 
   const onHpChange = useCallback(
     (val: number) => handleResourceUpdate('hp', val),

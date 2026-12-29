@@ -1,11 +1,12 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 
-import { ABILITY_DATA, STYLE_MAGIC_TYPE } from '@/constants/preciousdays';
+import { ABILITY_DATA } from '@/constants/preciousdays';
 import cardStyles from '@/styles/components/cards.module.scss';
 import formStyles from '@/styles/components/forms.module.scss';
 import layoutStyles from '@/styles/components/layout.module.scss';
 import tableStyles from '@/styles/components/tables.module.scss';
 import { Character } from '@/types/preciousdays/character';
+import { calcCombatStats } from '@/utils/preciousdays/calcStats';
 
 import { NumberInput } from '../ui/NumberInput';
 
@@ -156,7 +157,12 @@ export const CombatSection: React.FC<CombatSectionProps> = memo(
       gridTemplateColumns: '160px 1fr',
     };
 
-    // 計算ロジック
+    // 計算ロジック（ココフォリア出力と共通）
+    const calc = useMemo(
+      () => calcCombatStats(abilities, equipment, style),
+      [abilities, equipment, style]
+    );
+
     const stats = useMemo(() => {
       const p = abilities.physical.total || 0;
       const i = abilities.intellect.total || 0;
@@ -165,59 +171,35 @@ export const CombatSection: React.FC<CombatSectionProps> = memo(
       const pa = abilities.passion.total || 0;
       const af = abilities.affection.total || 0;
 
-      const magicType = STYLE_MAGIC_TYPE[style] || '付与術式';
-
       const n = (key: keyof typeof ABILITY_DATA) => ABILITY_DATA[key].name;
 
-      let magicBase = 0;
       let magicFormula = '';
-      if (magicType === '付与術式') {
-        magicBase = p + a;
+      if (calc.magicType === '付与術式') {
         magicFormula = `${n('physical')}(${p})+${n('agility')}(${a})`;
-      } else if (magicType === '詠唱術式') {
-        magicBase = i + pa;
+      } else if (calc.magicType === '詠唱術式') {
         magicFormula = `${n('intellect')}(${i})+${n('passion')}(${pa})`;
-      } else if (magicType === '神性術式') {
-        magicBase = m + af;
+      } else if (calc.magicType === '神性術式') {
         magicFormula = `${n('mystic')}(${m})+${n('affection')}(${af})`;
       }
 
       return {
-        magic: { base: magicBase, label: magicType, formula: magicFormula },
-        dodge: { base: m + a + 7, formula: `${n('mystic')}(${m})+${n('agility')}(${a})+7` },
-        defense: { base: p, formula: `${n('physical')}(${p})` },
-        lore: { base: i },
+        magic: { base: calc.base.magic, label: calc.magicType, formula: magicFormula },
+        dodge: { base: calc.base.dodge, formula: `${n('mystic')}(${m})+${n('agility')}(${a})+7` },
+        defense: { base: calc.base.defense, formula: `${n('physical')}(${p})` },
+        lore: { base: calc.base.lore },
       };
-    }, [abilities, style]);
+    }, [abilities, calc]);
 
     const calculateEquipBonus = useCallback(
-      (key: string): number => {
-        let total = 0;
-        const slots = ['rHand', 'lHand', 'head', 'body', 'accessory', 'guardian'] as const;
-        const magicType = STYLE_MAGIC_TYPE[style] || '付与術式';
-
-        slots.forEach((slot) => {
-          const item = equipment?.[slot];
-          if (!item) return;
-
-          if (key === 'dodge') total += Number(item.dodgeMod) || 0;
-          if (key === 'defense') total += Number(item.defenseMod) || 0;
-
-          if (magicType === '付与術式') {
-            if (key === 'magic') total += Number(item.hitMod) || 0;
-            if (key === 'damage') total += Number(item.damage) || 0;
-          }
-        });
-        return total;
-      },
-      [equipment, style]
+      (key: 'magic' | 'dodge' | 'defense' | 'damage'): number => calc.equip[key],
+      [calc]
     );
 
     const damageTotal = useMemo(() => {
       const equip = calculateEquipBonus('damage');
       const mod = combatValues?.damage?.modifier || 0;
-      return 0 + equip + mod;
-    }, [calculateEquipBonus, combatValues?.damage?.modifier]);
+      return calc.base.damage + equip + mod;
+    }, [calc, calculateEquipBonus, combatValues?.damage?.modifier]);
 
     const magicLabelText = stats.magic?.label ?? '付与術式';
 
