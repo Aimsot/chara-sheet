@@ -1,6 +1,8 @@
 import { ELEMENT_DATA, SPECIES_DATA, STYLE_DATA, STYLE_MAGIC_TYPE } from '@/constants/preciousdays';
 import { Character } from '@/types/preciousdays/character';
 
+import { calcCombatStats, calcHpMpBase, calcWpBase } from './calcStats';
+
 const isKatakanaOnly = (str: string) => /^[ァ-ヶーｦ-ﾟ・\u3000\s]+$/.test(str);
 const wrapName = (name: string) => (isKatakanaOnly(name) ? `《${name}》` : name);
 
@@ -16,46 +18,24 @@ export function buildCcfoliaCharacter(char: Character): string {
   const pa = char.abilities.passion.total || 0;
   const af = char.abilities.affection.total || 0;
 
-  // HP/MP/WP（GL + マイルストーン成長を含む）
-  const glLevel = char.gl || 0;
-  const experience = char.experience || 0;
-  const completedCycles = Math.max(0, glLevel - 1);
-  const currentCycleExp = Math.max(0, experience - completedCycles * 10000);
-  const hpMpMilestoneCount = completedCycles + (currentCycleExp >= 3000 ? 1 : 0);
-  const hpBase =
-    (styleData?.hp.base ?? 0) + (styleData?.hp.growth ?? 0) * (glLevel + hpMpMilestoneCount);
-  const mpBase =
-    (styleData?.mp.base ?? 0) + (styleData?.mp.growth ?? 0) * (glLevel + hpMpMilestoneCount);
-  const wpBase = pa + af;
+  // HP/MP/WP・戦闘値はシート画面と同じ計算を使う
+  const { hpBase, mpBase } = calcHpMpBase(style, char.gl || 0, char.experience || 0);
+  const wpBase = calcWpBase(char.abilities);
   const hpTotal = hpBase + (char.hp.modifier || 0);
   const mpTotal = mpBase + (char.mp.modifier || 0);
   const wpTotal = wpBase + (char.wp.modifier || 0);
 
-  // 魔術値のベース
-  let magicBase = 0;
-  if (magicType === '付与術式') magicBase = p + a;
-  else if (magicType === '詠唱術式') magicBase = i + pa;
-  else if (magicType === '神性術式') magicBase = m + af;
-
-  // 装備修正
-  const slots = ['rHand', 'lHand', 'head', 'body', 'accessory', 'guardian'] as const;
-  let magicEquipMod = 0;
-  let defenseEquipMod = 0;
-  let damageEquipMod = 0;
-  slots.forEach((slot) => {
-    const item = char.equipment?.[slot];
-    if (!item) return;
-    defenseEquipMod += Number(item.defenseMod) || 0;
-    if (magicType === '付与術式') {
-      magicEquipMod += Number(item.hitMod) || 0;
-      damageEquipMod += Number(item.damage) || 0;
-    }
-  });
-
-  const magicTotal = magicBase + magicEquipMod + (char.combatValues.magic.modifier || 0);
-  const dodgeTotal = m + a + 7 + (char.combatValues.dodge.modifier || 0);
-  const defenseTotal = p + defenseEquipMod + (char.combatValues.defense.modifier || 0);
-  const damageModTotal = damageEquipMod + (char.combatValues.damage.modifier || 0);
+  const { base, equip } = calcCombatStats(char.abilities, char.equipment, style);
+  const cv = char.combatValues;
+  const sc = char.specialChecks;
+  const magicTotal = base.magic + equip.magic + (cv?.magic?.modifier || 0);
+  const dodgeTotal = base.dodge + equip.dodge + (cv?.dodge?.modifier || 0);
+  const defenseTotal = base.defense + equip.defense + (cv?.defense?.modifier || 0);
+  const damageModTotal = base.damage + equip.damage + (cv?.damage?.modifier || 0);
+  // 特殊判定：知力はパラメータ参照のまま、シートの修正を足す
+  const withMod = (mod: number) => (mod > 0 ? `+${mod}` : mod < 0 ? `${mod}` : '');
+  const enemyLoreMod = withMod(sc?.enemyLore?.modifier || 0);
+  const appraisalMod = withMod(sc?.appraisal?.modifier || 0);
 
   const isMaster = char.characterType === 'master';
 
@@ -123,8 +103,8 @@ export function buildCcfoliaCharacter(char: Character): string {
         `2d6+{情熱} 情熱判定`,
         `2d6+{優愛} 優愛判定`,
         `2d6+{魔術値} 魔術判定(${magicType})`,
-        `2d6+{知力} エネミー識別`,
-        `2d6+{知力} 鑑定`,
+        `2d6+{知力}${enemyLoreMod} エネミー識別`,
+        `2d6+{知力}${appraisalMod} 鑑定`,
         `2d6+${damageModTotal} ダメージ`,
         ``,
         `{防御値} 防御値`,
